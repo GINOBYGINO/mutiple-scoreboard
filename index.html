@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="多人記分板：即時排名、頭像、淘汰復活、輔助線。單一 HTML，免建置。" />
+  <title>多人記分板</title>
+  <style>
+    :root {
+      --bg: #020617;
+      --panel: rgba(15, 23, 42, 0.65);
+      --border: #1e293b;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #10b981;
+      --amber: #fbbf24;
+      --rose: #fb7185;
+      --sky: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100svh;
+      font-family: system-ui, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    .wrap { max-width: 72rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+    h1 { font-size: 1.5rem; margin: 0 0 0.25rem; letter-spacing: -0.02em; }
+    .sub { color: var(--muted); font-size: 0.85rem; margin: 0 0 1.5rem; }
+    header { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; justify-content: space-between; border-bottom: 1px solid var(--border); padding-bottom: 1.25rem; margin-bottom: 1.5rem; }
+    button, .btn {
+      font: inherit; cursor: pointer; border-radius: 0.5rem; border: 1px solid var(--border);
+      background: #0f172a; color: var(--text); padding: 0.45rem 0.75rem;
+    }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.primary { background: #059669; border-color: #047857; font-weight: 600; }
+    button.danger { border-color: rgba(244,63,94,0.45); color: #fecdd3; background: rgba(136,19,55,0.35); }
+    button.ghost { background: transparent; }
+    input[type="text"], input[type="number"] {
+      font: inherit; color: var(--text); background: #020617; border: 1px solid var(--border);
+      border-radius: 0.5rem; padding: 0.45rem 0.55rem; width: 100%;
+    }
+    .card { border: 1px solid var(--border); border-radius: 0.75rem; background: var(--panel); padding: 1rem; margin-bottom: 1rem; }
+    .row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+    .grid2 { display: grid; gap: 1rem; }
+    @media (min-width: 1024px) {
+      .grid2 { grid-template-columns: 1fr 380px; align-items: start; }
+    }
+    .rank { width: 2.25rem; text-align: center; font-weight: 700; color: #fcd34d; font-size: 0.85rem; }
+    .av { width: 2.75rem; height: 2.75rem; border-radius: 9999px; border: 1px solid #475569; display: flex; align-items: center; justify-content: center; overflow: hidden; position: relative; background: #1e293b; flex-shrink: 0; }
+    .av.sm { width: 2.25rem; height: 2.25rem; font-size: 0.9rem; }
+    .av img { width: 100%; height: 100%; object-fit: cover; }
+    .av .badge { position: absolute; right: -2px; bottom: -2px; width: 1rem; height: 1rem; border-radius: 9999px; background: #020617; font-size: 9px; display: flex; align-items: center; justify-content: center; border: 1px solid #475569; }
+    .player-line { display: grid; grid-template-columns: auto auto 1fr; gap: 0.5rem; align-items: center; padding: 0.5rem; border-radius: 0.5rem; }
+    @media (min-width: 640px) {
+      .player-line { grid-template-columns: 2.5rem 2.75rem minmax(0,1fr) auto; }
+    }
+    .player-line.dim { opacity: 0.55; }
+    .player-line.ok { box-shadow: 0 0 0 2px rgba(16,185,129,0.65); background: rgba(16,185,129,0.08); }
+    .scorebox { display: inline-flex; align-items: center; border: 1px solid var(--border); border-radius: 0.5rem; background: #020617; padding: 0.15rem; gap: 0.15rem; }
+    .scorebox input { width: 3.25rem; text-align: center; border: none; background: transparent; }
+    .gap-line { height: 0.75rem; cursor: ns-resize; display: flex; align-items: center; justify-content: center; border-radius: 0.25rem; }
+    .gap-line:hover { background: rgba(30,41,59,0.55); }
+    .gap-line.on { background: rgba(56,189,248,0.12); }
+    .gap-line hr { width: 100%; margin: 0; border: 0; border-top: 1px dashed #64748b; }
+    .gap-line.on hr { border-color: var(--sky); }
+    .chart { position: relative; height: 14rem; border-radius: 0.5rem; border: 1px solid var(--border); background: rgba(2,6,23,0.55); cursor: ns-resize; touch-action: none; }
+    .chart .ticks { position: absolute; left: 0.25rem; top: 0.5rem; bottom: 0.5rem; display: flex; flex-direction: column; justify-content: space-between; font-size: 10px; color: #64748b; width: 1.75rem; text-align: left; pointer-events: none; }
+    .chart .rows { position: absolute; inset: 0.5rem 0.5rem 0.5rem 2.25rem; display: flex; flex-direction: column; pointer-events: none; }
+    .chart .rrow { flex: 1; min-height: 0; display: flex; align-items: center; gap: 0.35rem; font-size: 0.75rem; }
+    .chart .rname { width: 5.5rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #94a3b8; }
+    .chart .bar { flex: 1; height: 1.15rem; background: #1e293b; border-radius: 0.25rem; overflow: hidden; }
+    .chart .fill { height: 100%; border-radius: 0.25rem; background: linear-gradient(90deg, #d97706, #fbbf24); }
+    .chart .sval { width: 2rem; text-align: right; font-family: ui-monospace, monospace; color: #e2e8f0; }
+    .chart .hline { position: absolute; left: 2.25rem; right: 0.5rem; height: 4px; border-radius: 9999px; background: #fbbf24; box-shadow: 0 0 12px rgba(251,191,36,0.45); pointer-events: none; transform: translateY(50%); }
+    .muted { color: var(--muted); font-size: 0.8rem; }
+    .footer { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--border); font-size: 0.7rem; color: #64748b; text-align: center; }
+    .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.55); display: none; align-items: center; justify-content: center; padding: 1rem; z-index: 50; }
+    .modal-bg.show { display: flex; }
+    .modal { width: 100%; max-width: 28rem; max-height: 90vh; overflow: auto; background: #0f172a; border: 1px solid var(--border); border-radius: 1rem; padding: 1rem 1.25rem; }
+    .emoji-grid { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+    .emoji-grid button { width: 2.5rem; height: 2.5rem; font-size: 1.25rem; display: flex; align-items: center; justify-content: center; }
+    .elim { filter: grayscale(1); opacity: 0.9; }
+    .tag { font-size: 0.7rem; padding: 0.15rem 0.4rem; border-radius: 0.35rem; border: 1px solid var(--border); color: var(--muted); }
+    .tag.on-a { border-color: rgba(251,191,36,0.45); color: #fde68a; }
+    .tag.on-r { border-color: rgba(56,189,248,0.45); color: #bae6fd; }
+  </style>
+</head>
+<body>
+  <div class="wrap" id="root"></div>
+  <div class="modal-bg" id="modal-avatar" aria-hidden="true"></div>
+  <div class="modal-bg" id="modal-confirm" aria-hidden="true"></div>
+
+  <script>
+(function () {
+  'use strict';
+
+  var STORAGE_KEY = 'scoreboard-v1';
+  var MIN = 2, MAX = 20, INIT = 4;
+  var EMOJIS = ['😀','😎','🤩','🥳','🐱','🐶','🦊','🐻','🦁','🐼','🎮','🎯','⚽','🏀','🎵','🎸','⭐','🔥','💎','🌈','🍀'];
+
+  function uuid() {
+    if (globalThis.crypto && crypto.randomUUID) return crypto.randomUUID();
+    return 'p-' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+  }
+
+  function newPlayer() {
+    return { id: uuid(), name: '', score: 0, avatar: { type: 'initial', value: '' }, eliminated: false };
+  }
+
+  function defaultGuide() {
+    return {
+      scoreLine: { enabled: false, score: null },
+      rankLine: { enabled: false, rank: null }
+    };
+  }
+
+  function initialState() {
+    var ps = [];
+    for (var i = 0; i < INIT; i++) ps.push(newPlayer());
+    return { players: ps, guideLines: defaultGuide() };
+  }
+
+  function activeCount(ps) {
+    var n = 0;
+    for (var i = 0; i < ps.length; i++) if (!ps[i].eliminated) n++;
+    return n;
+  }
+
+  function clampRank(ps, r) {
+    if (r == null) return null;
+    var n = activeCount(ps);
+    if (n <= 0) return null;
+    return Math.min(Math.max(1, r), n);
+  }
+
+  function isPlayer(o) {
+    return o && typeof o === 'object' &&
+      typeof o.id === 'string' && typeof o.name === 'string' &&
+      typeof o.score === 'number' && typeof o.eliminated === 'boolean' &&
+      o.avatar && typeof o.avatar === 'object' &&
+      typeof o.avatar.type === 'string' && typeof o.avatar.value === 'string';
+  }
+
+  function sanitizeGuide(g, playerList) {
+    var active = 0;
+    for (var i = 0; i < playerList.length; i++) if (!playerList[i].eliminated) active++;
+    var maxN = Math.max(1, active);
+    return {
+      scoreLine: {
+        enabled: !!g.scoreLine && !!g.scoreLine.enabled,
+        score: (g.scoreLine && typeof g.scoreLine.score === 'number') ? g.scoreLine.score : null
+      },
+      rankLine: {
+        enabled: !!g.rankLine && !!g.rankLine.enabled,
+        rank: (g.rankLine && typeof g.rankLine.rank === 'number')
+          ? Math.min(Math.max(1, g.rankLine.rank), maxN) : null
+      }
+    };
+  }
+
+  function loadState() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return null;
+      var data = JSON.parse(raw);
+      if (!data || data.v !== 1 || !Array.isArray(data.players)) return null;
+      var players = data.players.filter(isPlayer);
+      if (players.length < MIN || players.length > MAX) return null;
+      var gl = data.guideLines && typeof data.guideLines === 'object'
+        ? sanitizeGuide(data.guideLines, players) : defaultGuide();
+      return { players: players, guideLines: gl };
+    } catch (e) { return null; }
+  }
+
+  function saveState(st) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        v: 1, players: st.players, guideLines: st.guideLines
+      }));
+    } catch (e) {}
+  }
+
+  var saveTimer = null;
+  function scheduleSave(st) {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(function () { saveState(st); }, 300);
+  }
+
+  function hashHue(id) {
+    var h = 0;
+    for (var i = 0; i < id.length; i++) h = ((h * 31) + id.charCodeAt(i)) >>> 0;
+    return h % 360;
+  }
+  function hslBg(id) {
+    return 'hsl(' + hashHue(id) + ' 55% 42%)';
+  }
+  function initialChar(name) {
+    var t = String(name || '').trim();
+    if (!t) return '?';
+    var cp = t.codePointAt(0);
+    return String.fromCodePoint(cp).toUpperCase();
+  }
+
+  function getRanked(players) {
+    var act = players.filter(function (p) { return !p.eliminated; });
+    act.sort(function (a, b) {
+      if (b.score !== a.score) return b.score - a.score;
+      return a.id < b.id ? -1 : 1;
+    });
+    var out = [];
+    var cur = 1;
+    for (var i = 0; i < act.length; i++) {
+      if (i > 0 && act[i].score !== act[i - 1].score) cur = i + 1;
+      out.push({ player: act[i], rank: cur });
+    }
+    return out;
+  }
+
+  function displayIndex(players, id) {
+    for (var i = 0; i < players.length; i++) if (players[i].id === id) return i + 1;
+    return 0;
+  }
+
+  function compressImageFile(file, maxBytes, cb) {
+    maxBytes = maxBytes || 200 * 1024;
+    if (!file.type.startsWith('image/')) return cb(null);
+    var url = URL.createObjectURL(file);
+    var img = new Image();
+    img.onload = function () {
+      URL.revokeObjectURL(url);
+      var maxSide = 160;
+      var w = img.width, h = img.height;
+      var sc = Math.min(1, maxSide / Math.max(w, h));
+      w = Math.max(1, Math.round(w * sc));
+      h = Math.max(1, Math.round(h * sc));
+      var canvas = document.createElement('canvas');
+      canvas.width = w; canvas.height = h;
+      var ctx = canvas.getContext('2d');
+      if (!ctx) return cb(null);
+      ctx.drawImage(img, 0, 0, w, h);
+      var q = 0.92;
+      function tryQ() {
+        var dataUrl = canvas.toDataURL('image/jpeg', q);
+        var approx = Math.ceil(dataUrl.length * 3 / 4);
+        if (approx <= maxBytes || q <= 0.35) {
+          if (approx > maxBytes) return cb(null);
+          return cb(dataUrl);
+        }
+        q -= 0.08;
+        tryQ();
+      }
+      tryQ();
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); cb(null); };
+    img.src = url;
+  }
+
+  var state = loadState() || initialState();
+  var avatarTargetId = null;
+  var confirmCallback = null;
+
+  function setState(mut) {
+    mut(state);
+    scheduleSave(state);
+    render();
+  }
+
+  function scoreRange(ranked) {
+    var scores = ranked.map(function (r) { return r.player.score; });
+    if (!scores.length) return { min: 0, max: 1 };
+    var lo = Math.min.apply(null, scores);
+    var hi = Math.max.apply(null, scores);
+    if (lo === hi) { lo -= 1; hi += 1; }
+    var pad = Math.max(1, Math.round((hi - lo) * 0.08));
+    return { min: lo - pad, max: hi + pad };
+  }
+
+  function scoreToPct(score, min, max) {
+    var span = max - min || 1;
+    var t = (score - min) / span;
+    t = Math.max(0, Math.min(1, t));
+    return t * 100;
+  }
+
+  function clientYToScore(clientY, el, min, max) {
+    var r = el.getBoundingClientRect();
+    var t = (r.bottom - clientY) / r.height;
+    return Math.round(min + t * (max - min));
+  }
+
+  function el(tag, cls, html) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (html != null) e.innerHTML = html;
+    return e;
+  }
+
+  function esc(s) {
+    return String(s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function renderAvatarButton(p, disp) {
+    var b = el('button', 'av', '');
+    b.type = 'button';
+    b.title = '編輯頭像';
+    b.dataset.act = 'open-avatar';
+    b.dataset.id = p.id;
+    if (p.avatar.type === 'emoji' && p.avatar.value) {
+      b.style.background = '#1e293b';
+      b.textContent = p.avatar.value;
+    } else if (p.avatar.type === 'image' && p.avatar.value) {
+      var im = document.createElement('img');
+      im.src = p.avatar.value;
+      im.alt = '';
+      b.appendChild(im);
+    } else {
+      b.style.background = hslBg(p.id);
+      b.style.color = '#fff';
+      b.style.fontWeight = '700';
+      b.style.fontSize = '0.85rem';
+      b.textContent = initialChar(disp);
+    }
+    var bd = el('span', 'badge', '✎');
+    b.appendChild(bd);
+    return b;
+  }
+
+  function render() {
+    var root = document.getElementById('root');
+    root.innerHTML = '';
+
+    var gl = state.guideLines;
+    var ranked = getRanked(state.players);
+    var eliminated = state.players.filter(function (p) { return p.eliminated; });
+
+    var scoreActive = gl.scoreLine.enabled && gl.scoreLine.score != null;
+    var rankActive = gl.rankLine.enabled && gl.rankLine.rank != null;
+    var guideActive = scoreActive || rankActive;
+
+    var hdr = el('header', '', '');
+    var t = el('div', '', '');
+    t.innerHTML = '<h1>多人記分板</h1><p class="sub">2–20 人 · 即時排名 · 免建置單檔 · 資料存於此瀏覽器</p>';
+    hdr.appendChild(t);
+    var reset = el('button', 'danger', '重置全部');
+    reset.type = 'button';
+    reset.dataset.act = 'confirm-reset';
+    hdr.appendChild(reset);
+    root.appendChild(hdr);
+
+    var guide = el('section', 'card', '');
+    guide.innerHTML = '<p style="margin:0 0 .5rem;font-weight:600">輔助線</p>';
+    var gRow = el('div', 'row', '');
+    var ts = el('button', gl.scoreLine.enabled ? 'primary' : '', '分數線 ' + (gl.scoreLine.enabled ? '開' : '關'));
+    ts.type = 'button'; ts.dataset.act = 'toggle-score';
+    var tr = el('button', gl.rankLine.enabled ? 'primary' : '', '名次線 ' + (gl.rankLine.enabled ? '開' : '關'));
+    tr.type = 'button'; tr.dataset.act = 'toggle-rank';
+    var rz = el('button', '', '重置輔助線');
+    rz.type = 'button'; rz.dataset.act = 'reset-guides';
+    gRow.appendChild(ts); gRow.appendChild(tr); gRow.appendChild(rz);
+    guide.appendChild(gRow);
+    var gh = el('p', 'muted', '分數線：在右側分數圖區拖曳。名次線：在榜單列間拖曳。兩條都開時，須同時達標才顯示綠框。');
+    gh.style.marginTop = '0.65rem';
+    guide.appendChild(gh);
+    root.appendChild(guide);
+
+    var grid = el('div', 'grid2', '');
+
+    var left = el('div', '', '');
+    var listCard = el('section', 'card', '');
+    listCard.innerHTML = '<div class="row" style="justify-content:space-between;margin-bottom:.5rem"><h2 style="margin:0;font-size:1.1rem">排行榜</h2><span class="muted" style="font-size:.7rem">未淘汰</span></div>';
+
+    var listBox = el('div', '', '');
+    listBox.style.border = '1px solid #1e293b';
+    listBox.style.borderRadius = '0.5rem';
+    listBox.style.background = 'rgba(2,6,23,0.35)';
+    listBox.id = 'player-list';
+
+    if (!ranked.length) {
+      listBox.innerHTML = '<p class="muted" style="text-align:center;padding:2rem">目前沒有未淘汰玩家。</p>';
+    } else {
+      for (var i = 0; i < ranked.length; i++) {
+        (function (rp, idx) {
+          var p = rp.player;
+          var rank = rp.rank;
+          var disp = p.name.trim() || ('玩家 ' + displayIndex(state.players, p.id));
+          var scoreOk = !scoreActive || p.score >= gl.scoreLine.score;
+          var rankOk = !rankActive || rank <= gl.rankLine.rank;
+          var ok = (!scoreActive || scoreOk) && (!rankActive || rankOk);
+          var line = el('div', 'player-line' + (guideActive ? (ok ? ' ok' : ' dim') : ''), '');
+          line.dataset.id = p.id;
+
+          var rk = el('div', 'rank', '#' + rank);
+          line.appendChild(rk);
+          line.appendChild(renderAvatarButton(p, disp));
+
+          var name = document.createElement('input');
+          name.type = 'text';
+          name.placeholder = '請輸入名稱';
+          name.value = p.name;
+          name.dataset.act = 'name';
+          name.dataset.id = p.id;
+          line.appendChild(name);
+
+          var actions = el('div', 'row', '');
+          actions.style.flexWrap = 'nowrap';
+          if (window.matchMedia('(min-width:640px)').matches) actions.style.gridColumn = '4';
+
+          var sb = el('div', 'scorebox', '');
+          var bminus = el('button', 'ghost', '−'); bminus.type = 'button'; bminus.dataset.act = 'delta'; bminus.dataset.id = p.id; bminus.dataset.d = '-1';
+          var sin = document.createElement('input');
+          sin.type = 'text'; sin.inputMode = 'numeric'; sin.value = String(p.score); sin.dataset.act = 'score'; sin.dataset.id = p.id;
+          var bplus = el('button', 'ghost', '+'); bplus.type = 'button'; bplus.dataset.act = 'delta'; bplus.dataset.id = p.id; bplus.dataset.d = '1';
+          sb.appendChild(bminus); sb.appendChild(sin); sb.appendChild(bplus);
+
+          var bel = el('button', 'danger', '淘汰'); bel.type = 'button'; bel.dataset.act = 'elim'; bel.dataset.id = p.id;
+          var brm = el('button', '', '🗑'); brm.type = 'button'; brm.dataset.act = 'confirm-remove'; brm.dataset.id = p.id;
+          brm.disabled = state.players.length <= MIN;
+          brm.title = state.players.length <= MIN ? '至少 ' + MIN + ' 人' : '移除';
+
+          actions.appendChild(sb); actions.appendChild(bel); actions.appendChild(brm);
+          line.appendChild(actions);
+          listBox.appendChild(line);
+
+          var gap = el('div', 'gap-line' + (rankActive && gl.rankLine.rank === idx + 1 ? ' on' : ''), '<hr/>');
+          gap.dataset.rankGap = String(idx + 1);
+          gap.title = '拖曳調整名次線（前 N 名）';
+          listBox.appendChild(gap);
+        })(ranked[i], i);
+      }
+    }
+    listCard.appendChild(listBox);
+    left.appendChild(listCard);
+
+    if (eliminated.length) {
+      var elCard = el('section', 'card elim', '');
+      elCard.innerHTML = '<h3 style="margin:0 0 .5rem;font-size:.85rem;color:#94a3b8">已淘汰</h3>';
+      var ul = el('div', '', '');
+      for (var e = 0; e < eliminated.length; e++) {
+        (function (p) {
+          var disp = p.name.trim() || ('玩家 ' + displayIndex(state.players, p.id));
+          var row = el('div', 'row', '');
+          row.style.justifyContent = 'space-between';
+          row.style.padding = '0.35rem 0';
+          var leftp = el('div', 'row', '');
+          var av = el('div', 'av sm', '');
+          if (p.avatar.type === 'emoji' && p.avatar.value) { av.textContent = p.avatar.value; av.style.background = '#1e293b'; }
+          else if (p.avatar.type === 'image' && p.avatar.value) {
+            var im = document.createElement('img'); im.src = p.avatar.value; im.alt = ''; av.appendChild(im);
+          } else { av.style.background = hslBg(p.id); av.style.color = '#fff'; av.style.fontWeight = '700'; av.textContent = initialChar(disp); }
+          var tx = el('div', '', '');
+          tx.innerHTML = '<div style="font-weight:600;font-size:.85rem">' + esc(disp) + '</div><div class="muted" style="font-size:.7rem">分數 ' + p.score + '</div>';
+          leftp.appendChild(av); leftp.appendChild(tx);
+          var rst = el('button', 'primary', '復活'); rst.type = 'button'; rst.dataset.act = 'restore'; rst.dataset.id = p.id;
+          row.appendChild(leftp); row.appendChild(rst);
+          ul.appendChild(row);
+        })(eliminated[e]);
+      }
+      elCard.appendChild(ul);
+      left.appendChild(elCard);
+    }
+
+    var addRow = el('div', 'card', '');
+    var addBtn = el('button', 'primary', state.players.length >= MAX ? ('已達上限（' + MAX + ' 人）') : '新增玩家');
+    addBtn.type = 'button'; addBtn.dataset.act = 'add'; addBtn.disabled = state.players.length >= MAX;
+    addRow.appendChild(addBtn);
+    var ap = el('p', 'muted', '人數含已淘汰 · 最少 ' + MIN + '、最多 ' + MAX);
+    ap.style.margin = '0.5rem 0 0';
+    addRow.appendChild(ap);
+    left.appendChild(addRow);
+
+    grid.appendChild(left);
+
+    var right = el('section', 'card', '');
+    right.innerHTML = '<h2 style="margin:0 0 .25rem;font-size:1.1rem">分數圖</h2><p class="muted" style="margin:0 0 .5rem;font-size:.7rem">開啟分數線後在此區拖曳橘線</p>';
+
+    var sr = scoreRange(ranked);
+    var min = sr.min, max = sr.max;
+    var lineScore = gl.scoreLine.score;
+    var showLine = gl.scoreLine.enabled && lineScore != null && ranked.length > 0;
+    var linePct = showLine ? scoreToPct(lineScore, min, max) : 0;
+
+    var chart = el('div', 'chart', '');
+    chart.id = 'score-chart';
+    chart.dataset.min = String(min);
+    chart.dataset.max = String(max);
+    chart.innerHTML = '<div class="ticks"><span>' + max + '</span><span>' + min + '</span></div><div class="rows" id="chart-rows"></div>';
+    if (showLine) {
+      var hl = el('div', 'hline', '');
+      hl.style.bottom = linePct + '%';
+      chart.appendChild(hl);
+    }
+    var rows = chart.querySelector('#chart-rows');
+    for (var j = 0; j < ranked.length; j++) {
+      (function (rp) {
+        var p = rp.player;
+        var disp = p.name.trim() || ('玩家 ' + displayIndex(state.players, p.id));
+        var w = scoreToPct(p.score, min, max);
+        var rr = el('div', 'rrow', '');
+        rr.innerHTML = '<span style="width:1.5rem;text-align:right;color:#fcd34d">#' + rp.rank + '</span>' +
+          '<span class="rname" title="' + esc(disp) + '">' + esc(disp) + '</span>' +
+          '<div class="bar"><div class="fill" style="width:' + w + '%"></div></div>' +
+          '<span class="sval">' + p.score + '</span>';
+        rows.appendChild(rr);
+      })(ranked[j]);
+    }
+    var cap = el('div', 'muted', '');
+    cap.id = 'score-chart-cap';
+    cap.style.fontSize = '0.7rem';
+    cap.style.marginTop = '0.35rem';
+    cap.textContent = '刻度約 ' + min + ' – ' + max + (showLine ? ' · 分數線：' + lineScore : '');
+    right.appendChild(chart);
+    right.appendChild(cap);
+    grid.appendChild(right);
+
+    root.appendChild(grid);
+
+    var foot = el('div', 'footer', 'localStorage 鍵：' + STORAGE_KEY + ' · 單檔可放 GitHub Pages 根目錄或 /docs');
+    root.appendChild(foot);
+
+    bindChart(chart);
+    bindRankGaps(listBox);
+  }
+
+  function setupRootDelegates() {
+    var rootEl = document.getElementById('root');
+    rootEl.addEventListener('click', onClick);
+    rootEl.addEventListener('input', function (ev) {
+      var t = ev.target;
+      if (t.matches && t.matches('input[data-act="name"]')) {
+        var id = t.dataset.id;
+        for (var i = 0; i < state.players.length; i++) {
+          if (state.players[i].id === id) { state.players[i].name = t.value; break; }
+        }
+        scheduleSave(state);
+      }
+    });
+    rootEl.addEventListener('change', function (ev) {
+      var t = ev.target;
+      if (t.matches && t.matches('input[data-act="score"]')) {
+        var id = t.dataset.id;
+        var n = Number(t.value);
+        if (!isFinite(n)) return;
+        for (var j = 0; j < state.players.length; j++) {
+          if (state.players[j].id === id) { state.players[j].score = Math.round(n); break; }
+        }
+        scheduleSave(state);
+        render();
+      }
+    });
+  }
+
+  function onClick(ev) {
+    var t = ev.target.closest('[data-act]');
+    if (!t) return;
+    var act = t.dataset.act;
+    var id = t.dataset.id;
+
+    if (act === 'confirm-reset') {
+      openConfirm('重置全部資料？', '將清除所有玩家與輔助線，還原為 ' + INIT + ' 位新玩家。', function () {
+        state = initialState();
+        scheduleSave(state);
+        render();
+      });
+      return;
+    }
+    if (act === 'toggle-score') {
+      if (state.guideLines.scoreLine.enabled) {
+        state.guideLines.scoreLine.enabled = false;
+      } else {
+        var ranked0 = getRanked(state.players);
+        var sc = ranked0.map(function (r) { return r.player.score; });
+        var def = 0;
+        if (sc.length) def = Math.round((Math.max.apply(null, sc) + Math.min.apply(null, sc)) / 2);
+        state.guideLines.scoreLine.enabled = true;
+        state.guideLines.scoreLine.score = state.guideLines.scoreLine.score != null ? state.guideLines.scoreLine.score : def;
+      }
+      scheduleSave(state); render(); return;
+    }
+    if (act === 'toggle-rank') {
+      if (state.guideLines.rankLine.enabled) state.guideLines.rankLine.enabled = false;
+      else {
+        state.guideLines.rankLine.enabled = true;
+        state.guideLines.rankLine.rank = clampRank(state.players, state.guideLines.rankLine.rank || 1);
+      }
+      scheduleSave(state); render(); return;
+    }
+    if (act === 'reset-guides') {
+      state.guideLines = defaultGuide();
+      scheduleSave(state); render(); return;
+    }
+    if (act === 'add') {
+      if (state.players.length >= MAX) return;
+      state.players.push(newPlayer());
+      state.guideLines.rankLine.rank = clampRank(state.players, state.guideLines.rankLine.rank);
+      scheduleSave(state); render(); return;
+    }
+    if (act === 'delta' && id) {
+      var d = Number(t.dataset.d);
+      for (var i = 0; i < state.players.length; i++) {
+        if (state.players[i].id === id) { state.players[i].score += d; break; }
+      }
+      scheduleSave(state); render(); return;
+    }
+    if (act === 'elim' && id) {
+      for (var j = 0; j < state.players.length; j++) {
+        if (state.players[j].id === id) { state.players[j].eliminated = true; break; }
+      }
+      state.guideLines.rankLine.rank = clampRank(state.players, state.guideLines.rankLine.rank);
+      scheduleSave(state); render(); return;
+    }
+    if (act === 'restore' && id) {
+      for (var k = 0; k < state.players.length; k++) {
+        if (state.players[k].id === id) { state.players[k].eliminated = false; break; }
+      }
+      state.guideLines.rankLine.rank = clampRank(state.players, state.guideLines.rankLine.rank);
+      scheduleSave(state); render(); return;
+    }
+    if (act === 'confirm-remove' && id) {
+      openConfirm('移除此玩家？', '將刪除此玩家資料且無法復原。', function () {
+        if (state.players.length <= MIN) return;
+        state.players = state.players.filter(function (p) { return p.id !== id; });
+        state.guideLines.rankLine.rank = clampRank(state.players, state.guideLines.rankLine.rank);
+        scheduleSave(state); render();
+      });
+      return;
+    }
+    if (act === 'open-avatar' && id) {
+      avatarTargetId = id;
+      openAvatarModal();
+      return;
+    }
+  }
+
+  function bindChart(chartEl) {
+    if (!chartEl) return;
+    var dragging = false;
+
+    function move(clientY) {
+      var min = Number(chartEl.dataset.min);
+      var max = Number(chartEl.dataset.max);
+      var s = clientYToScore(clientY, chartEl, min, max);
+      if (!state.guideLines.scoreLine.enabled) state.guideLines.scoreLine.enabled = true;
+      state.guideLines.scoreLine.score = s;
+      scheduleSave(state);
+      var pct = scoreToPct(s, min, max);
+      var hl = chartEl.querySelector('.hline');
+      if (!hl) {
+        hl = document.createElement('div');
+        hl.className = 'hline';
+        chartEl.appendChild(hl);
+      }
+      hl.style.bottom = pct + '%';
+      var cap = document.getElementById('score-chart-cap');
+      if (cap) cap.textContent = '刻度約 ' + min + ' – ' + max + ' · 分數線：' + s;
+    }
+
+    function endChartDrag() {
+      dragging = false;
+      render();
+    }
+
+    chartEl.addEventListener('pointerdown', function (e) {
+      if (e.button !== 0) return;
+      dragging = true;
+      chartEl.setPointerCapture(e.pointerId);
+      move(e.clientY);
+    });
+    chartEl.addEventListener('pointermove', function (e) {
+      if (!dragging) return;
+      move(e.clientY);
+    });
+    chartEl.addEventListener('pointerup', endChartDrag);
+    chartEl.addEventListener('pointercancel', endChartDrag);
+  }
+
+  function syncRankGapVisual(listBox) {
+    if (!listBox) return;
+    var rnk = state.guideLines.rankLine.rank;
+    var en = state.guideLines.rankLine.enabled;
+    var gaps = listBox.querySelectorAll('.gap-line');
+    for (var i = 0; i < gaps.length; i++) {
+      var g = gaps[i];
+      var tn = Number(g.dataset.rankGap);
+      g.classList.toggle('on', !!(en && rnk === tn));
+    }
+  }
+
+  function setRankFromY(listBox, clientY, silent) {
+    var gaps = listBox.querySelectorAll('[data-rank-gap]');
+    var best = null, bestD = Infinity;
+    for (var i = 0; i < gaps.length; i++) {
+      var g = gaps[i];
+      var tn = Number(g.dataset.rankGap);
+      if (!isFinite(tn)) continue;
+      var r = g.getBoundingClientRect();
+      var mid = r.top + r.height / 2;
+      var d = Math.abs(clientY - mid);
+      if (d < bestD) { bestD = d; best = tn; }
+    }
+    if (best != null) {
+      state.guideLines.rankLine.rank = clampRank(state.players, best);
+      scheduleSave(state);
+      if (silent) syncRankGapVisual(listBox);
+      else render();
+    }
+  }
+
+  function bindRankGaps(listBox) {
+    if (!listBox) return;
+    var dragging = false;
+
+    function endRankDrag() {
+      dragging = false;
+      render();
+    }
+
+    listBox.addEventListener('pointerdown', function (e) {
+      var g = e.target.closest('.gap-line');
+      if (!g) return;
+      if (e.button !== 0) return;
+      dragging = true;
+      if (!state.guideLines.rankLine.enabled) state.guideLines.rankLine.enabled = true;
+      var tn = Number(g.dataset.rankGap);
+      if (isFinite(tn)) state.guideLines.rankLine.rank = clampRank(state.players, tn);
+      listBox.setPointerCapture(e.pointerId);
+      setRankFromY(listBox, e.clientY, true);
+      e.preventDefault();
+    });
+    listBox.addEventListener('pointermove', function (e) {
+      if (!dragging) return;
+      setRankFromY(listBox, e.clientY, true);
+    });
+    listBox.addEventListener('pointerup', endRankDrag);
+    listBox.addEventListener('pointercancel', endRankDrag);
+  }
+
+  function openConfirm(title, msg, fn) {
+    var m = document.getElementById('modal-confirm');
+    m.classList.add('show');
+    m.setAttribute('aria-hidden', 'false');
+    m.innerHTML = '<div class="modal" role="dialog"><h3 style="margin:0 0 .5rem">' + esc(title) + '</h3><p class="muted" style="margin:0 0 1rem">' + esc(msg) + '</p>' +
+      '<div class="row" style="justify-content:flex-end;gap:.5rem">' +
+      '<button type="button" data-cf="0">取消</button>' +
+      '<button type="button" class="danger" data-cf="1">確定</button></div></div>';
+    confirmCallback = fn;
+    function close() {
+      m.classList.remove('show');
+      m.setAttribute('aria-hidden', 'true');
+      m.innerHTML = '';
+      confirmCallback = null;
+      m.removeEventListener('click', onMc);
+    }
+    function onMc(ev) {
+      var b = ev.target.closest('[data-cf]');
+      if (!b) {
+        if (ev.target === m) close();
+        return;
+      }
+      if (b.dataset.cf === '1' && confirmCallback) confirmCallback();
+      close();
+    }
+    m.addEventListener('click', onMc);
+  }
+
+  function openAvatarModal() {
+    var m = document.getElementById('modal-avatar');
+    m.classList.add('show');
+    m.innerHTML = '<div class="modal"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">編輯頭像</h3><button type="button" data-am="close">關閉</button></div>' +
+      '<p class="muted" style="font-size:.75rem;margin:.5rem 0 .75rem">Emoji、上傳圖片（自動壓縮）或首字母</p>' +
+      '<p style="font-size:.8rem;margin:0 0 .35rem;font-weight:600">Emoji</p><div class="emoji-grid" id="emoji-grid"></div>' +
+      '<p style="font-size:.8rem;margin:.75rem 0 .35rem;font-weight:600">上傳圖片</p><input type="file" accept="image/*" id="av-file" />' +
+      '<p class="muted" style="font-size:.7rem;margin:.35rem 0 .75rem">建議 ≤ 200KB（過大會無法儲存）</p>' +
+      '<button type="button" class="primary" data-am="initial">使用彩色首字母</button></div>';
+
+    var grid = m.querySelector('#emoji-grid');
+    for (var i = 0; i < EMOJIS.length; i++) {
+      (function (em) {
+        var b = el('button', '', em);
+        b.type = 'button';
+        b.addEventListener('click', function () {
+          setAvatar(avatarTargetId, { type: 'emoji', value: em });
+          closeAv();
+        });
+        grid.appendChild(b);
+      })(EMOJIS[i]);
+    }
+
+    m.querySelector('#av-file').addEventListener('change', function (ev) {
+      var f = ev.target.files && ev.target.files[0];
+      ev.target.value = '';
+      if (!f) return;
+      compressImageFile(f, 200 * 1024, function (data) {
+        if (!data) { alert('圖片無法壓縮到可接受大小，請換一張較小的圖。'); return; }
+        setAvatar(avatarTargetId, { type: 'image', value: data });
+        closeAv();
+      });
+    });
+
+    function closeAv() {
+      m.classList.remove('show');
+      m.innerHTML = '';
+      avatarTargetId = null;
+    }
+
+    m.onclick = function (ev) {
+      var b = ev.target.closest('[data-am]');
+      if (b && b.dataset.am === 'close') closeAv();
+      if (b && b.dataset.am === 'initial') {
+        setAvatar(avatarTargetId, { type: 'initial', value: '' });
+        closeAv();
+      }
+      if (ev.target === m) closeAv();
+    };
+  }
+
+  function setAvatar(id, avatar) {
+    for (var i = 0; i < state.players.length; i++) {
+      if (state.players[i].id === id) { state.players[i].avatar = avatar; break; }
+    }
+    scheduleSave(state);
+    render();
+  }
+
+  setupRootDelegates();
+  render();
+})();
+  </script>
+</body>
+</html>
